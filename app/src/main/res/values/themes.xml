@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.IBroadcastFireTV" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:colorBackground">#101010</item>
+    </style>
+</resources>

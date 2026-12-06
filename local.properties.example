@@ -1,0 +1,14 @@
+# Copy this file to local.properties and adjust for your environment.
+# local.properties is gitignored and never committed.
+
+sdk.dir=/path/to/Android/Sdk
+
+# Optional: pre-fill your iBroadcast OAuth 2.0 Device Code Client ID.
+# Leave blank (or pass -PPUBLIC_BUILD=true) to prompt for a Client ID on the login screen.
+# IBROADCAST_CLIENT_ID=your_client_id_here
+
+# Optional: release signing keystore properties
+# RELEASE_STORE_FILE=release-keystore.jks
+# RELEASE_STORE_PASSWORD=
+# RELEASE_KEY_ALIAS=
+# RELEASE_KEY_PASSWORD=
