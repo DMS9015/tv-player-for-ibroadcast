@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                             onSearchQueryChange = viewModel::updateSearchQuery,
                             onRefreshLibrary = { viewModel.loadLibrary(forceNetwork = true) },
                             onSelectBitrate = viewModel::setBitrate,
+                            onSelectAutoVisualizerDelay = viewModel::setAutoVisualizerDelay,
                             onSelectAlbumSort = viewModel::setAlbumSort,
                             onSelectArtistSort = viewModel::setArtistSort,
                             onSelectTrackSort = viewModel::setTrackSort,

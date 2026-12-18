@@ -161,6 +161,13 @@ enum class RepeatModeOption(val label: String) {
     ONE("Repeat One"),
 }
 
+enum class AutoVisualizerDelay(val seconds: Int, val label: String) {
+    OFF(0, "Off"),
+    SEC_15(15, "15 sec"),
+    SEC_30(30, "30 sec"),
+    SEC_60(60, "60 sec"),
+}
+
 fun String.sortKeyIgnoringArticle(): String {
     val trimmed = trim()
     val lower = trimmed.lowercase()

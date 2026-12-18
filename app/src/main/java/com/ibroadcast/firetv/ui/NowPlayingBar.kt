@@ -1,5 +1,7 @@
 package com.ibroadcast.firetv.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
@@ -36,8 +39,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +52,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,9 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ibroadcast.firetv.R
+import com.ibroadcast.firetv.data.AutoVisualizerDelay
 import com.ibroadcast.firetv.data.BitrateOption
 import com.ibroadcast.firetv.data.RepeatModeOption
 import com.ibroadcast.firetv.playback.PlaybackUiState
+import kotlinx.coroutines.delay
 
 @Composable
 fun NowPlayingBar(
@@ -207,6 +217,7 @@ fun NowPlayingFullScreen(
     playback: PlaybackUiState,
     activeRadioTitle: String?,
     bitrate: BitrateOption,
+    autoVisualizerDelay: AutoVisualizerDelay = AutoVisualizerDelay.OFF,
     artworkUrl: String?,
     onTogglePlayPause: () -> Unit,
     onPrev: () -> Unit,
@@ -218,21 +229,59 @@ fun NowPlayingFullScreen(
     onStartTrackRadio: () -> Unit,
     onOpenQueue: () -> Unit,
 ) {
-    val track = playback.currentTrack
-    val progress = if (playback.durationMs > 0) {
-        (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
+    var showVisualizer by remember { mutableStateOf(false) }
+    var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF242424), BgDark),
-                )
+    // Auto-fade into MilkDrop when sitting idle on Now Playing while music is playing
+    LaunchedEffect(showVisualizer, playback.isPlaying, autoVisualizerDelay, lastActivityMs) {
+        if (!showVisualizer && playback.isPlaying && autoVisualizerDelay.seconds > 0) {
+            val waitMs = autoVisualizerDelay.seconds * 1000L
+            delay(waitMs)
+            if (System.currentTimeMillis() - lastActivityMs >= waitMs - 150L) {
+                showVisualizer = true
+            }
+        }
+    }
+
+    Crossfade(
+        targetState = showVisualizer,
+        animationSpec = tween(durationMillis = 700),
+        label = "now_playing_milkdrop_fade",
+    ) { inVisualizer ->
+        if (inVisualizer) {
+            MilkDropVisualizer(
+                playback = playback,
+                artworkUrl = artworkUrl,
+                onTogglePlayPause = onTogglePlayPause,
+                onPrevTrack = onPrev,
+                onNextTrack = onNext,
+                onClose = {
+                    lastActivityMs = System.currentTimeMillis()
+                    showVisualizer = false
+                },
             )
-            .padding(56.dp),
-    ) {
+            return@Crossfade
+        }
+
+        val track = playback.currentTrack
+        val progress = if (playback.durationMs > 0) {
+            (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent {
+                    lastActivityMs = System.currentTimeMillis()
+                    false
+                }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF242424), BgDark),
+                    )
+                )
+                .padding(56.dp),
+        ) {
         // Subtle top-left iBroadcast logo watermark
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +382,7 @@ fun NowPlayingFullScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     TvIconButton(
                         icon = Icons.Default.Shuffle,
@@ -369,9 +418,48 @@ fun NowPlayingFullScreen(
                         contentDesc = "Up Next Queue",
                         onClick = onOpenQueue,
                     )
+                    TvIconButton(
+                        icon = Icons.Default.GraphicEq,
+                        contentDesc = "MilkDrop Visualizer",
+                        onClick = { showVisualizer = true },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                val vizInteraction = remember { MutableInteractionSource() }
+                val vizFocused by vizInteraction.collectIsFocusedAsState()
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (vizFocused) Color.White else SurfaceElevated)
+                        .border(
+                            width = if (vizFocused) 2.dp else 1.dp,
+                            color = if (vizFocused) Color.White else SurfaceHighlight,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable(interactionSource = vizInteraction, indication = null) {
+                            showVisualizer = true
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GraphicEq,
+                        contentDescription = null,
+                        tint = if (vizFocused) BgDark else BrandAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Launch MilkDrop Visualizer",
+                        color = if (vizFocused) BgDark else TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }
+    }
     }
 }
 

@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -56,12 +60,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +86,7 @@ import com.ibroadcast.firetv.data.Album
 import com.ibroadcast.firetv.data.AlbumSortOrder
 import com.ibroadcast.firetv.data.Artist
 import com.ibroadcast.firetv.data.ArtistSortOrder
+import com.ibroadcast.firetv.data.AutoVisualizerDelay
 import com.ibroadcast.firetv.data.BitrateOption
 import com.ibroadcast.firetv.data.GenreGroup
 import com.ibroadcast.firetv.data.LibraryData
@@ -106,6 +117,7 @@ fun LibraryScreen(
     onSearchQueryChange: (String) -> Unit,
     onRefreshLibrary: () -> Unit,
     onSelectBitrate: (BitrateOption) -> Unit,
+    onSelectAutoVisualizerDelay: (AutoVisualizerDelay) -> Unit,
     onSelectAlbumSort: (AlbumSortOrder) -> Unit,
     onSelectArtistSort: (ArtistSortOrder) -> Unit,
     onSelectTrackSort: (TrackSortOrder) -> Unit,
@@ -119,11 +131,33 @@ fun LibraryScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
 ) {
+    // Hoist scroll states & last-opened item IDs above detail/NowPlaying switches
+    // so pressing Back returns to the exact scroll spot and D-pad focused card.
+    val albumsGridState = rememberLazyGridState()
+    val artistsGridState = rememberLazyGridState()
+    val genresGridState = rememberLazyGridState()
+    val playlistsGridState = rememberLazyGridState()
+    val tracksListState = rememberLazyListState()
+
+    var pendingRestoreAlbumId by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreArtistId by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreGenreName by remember { mutableStateOf<String?>(null) }
+    var pendingRestorePlaylistId by remember { mutableStateOf<String?>(null) }
+
+    val handleSelectTab: (NavTab) -> Unit = { tab ->
+        pendingRestoreAlbumId = null
+        pendingRestoreArtistId = null
+        pendingRestoreGenreName = null
+        pendingRestorePlaylistId = null
+        onSelectTab(tab)
+    }
+
     if (uiState.activeDetail is DetailDestination.NowPlayingFull) {
         NowPlayingFullScreen(
             playback = playbackState,
             activeRadioTitle = uiState.activeRadio?.title,
             bitrate = uiState.bitrate,
+            autoVisualizerDelay = uiState.autoVisualizerDelay,
             artworkUrl = artworkUrlFor(playbackState.currentTrack?.artworkId, 1000),
             onTogglePlayPause = onTogglePlayPause,
             onPrev = onPrev,
@@ -135,7 +169,7 @@ fun LibraryScreen(
             onStartTrackRadio = {
                 playbackState.currentTrack?.let { onStartRadio(RadioSeed.TrackSeed(it)) }
             },
-            onOpenQueue = { onSelectTab(NavTab.QUEUE) },
+            onOpenQueue = { handleSelectTab(NavTab.QUEUE) },
         )
         return
     }
@@ -151,7 +185,7 @@ fun LibraryScreen(
                 NavRail(
                     selectedTab = uiState.selectedTab,
                     queueCount = playbackState.queueSize,
-                    onSelectTab = onSelectTab,
+                    onSelectTab = handleSelectTab,
                 )
 
                 // Main Content Area
@@ -243,8 +277,10 @@ fun LibraryScreen(
                             SettingsView(
                                 library = uiState.library,
                                 bitrate = uiState.bitrate,
+                                autoVisualizerDelay = uiState.autoVisualizerDelay,
                                 isLoading = uiState.isLoadingLibrary,
                                 onSelectBitrate = onSelectBitrate,
+                                onSelectAutoVisualizerDelay = onSelectAutoVisualizerDelay,
                                 onRefreshLibrary = onRefreshLibrary,
                                 onSignOut = onSignOut,
                             )
@@ -287,9 +323,15 @@ fun LibraryScreen(
                                 NavTab.ALBUMS -> AlbumsGridView(
                                     albums = uiState.library.albums,
                                     sortOrder = uiState.albumSort,
+                                    gridState = albumsGridState,
+                                    restoreFocusId = pendingRestoreAlbumId,
+                                    onFocusRestored = { pendingRestoreAlbumId = null },
                                     artworkUrlFor = artworkUrlFor,
                                     onSortChange = onSelectAlbumSort,
-                                    onAlbumClick = { onOpenDetail(DetailDestination.AlbumDetail(it)) },
+                                    onAlbumClick = { album ->
+                                        pendingRestoreAlbumId = album.id
+                                        onOpenDetail(DetailDestination.AlbumDetail(album))
+                                    },
                                 )
 
                                 NavTab.ALBUM_ARTISTS -> ArtistsGridView(
@@ -297,27 +339,46 @@ fun LibraryScreen(
                                     allArtists = uiState.library.allArtists,
                                     showAllTrackArtists = uiState.showAllTrackArtists,
                                     sortOrder = uiState.artistSort,
+                                    gridState = artistsGridState,
+                                    restoreFocusId = pendingRestoreArtistId,
+                                    onFocusRestored = { pendingRestoreArtistId = null },
                                     artworkUrlFor = artworkUrlFor,
                                     onToggleAllArtists = onToggleAllTrackArtists,
                                     onSortChange = onSelectArtistSort,
-                                    onArtistClick = { onOpenDetail(DetailDestination.ArtistDetail(it)) },
+                                    onArtistClick = { artist ->
+                                        pendingRestoreArtistId = artist.id
+                                        onOpenDetail(DetailDestination.ArtistDetail(artist))
+                                    },
                                 )
 
                                 NavTab.GENRES -> GenresGridView(
                                     genres = uiState.library.genres,
+                                    gridState = genresGridState,
+                                    restoreFocusId = pendingRestoreGenreName,
+                                    onFocusRestored = { pendingRestoreGenreName = null },
                                     artworkUrlFor = artworkUrlFor,
-                                    onGenreClick = { onOpenDetail(DetailDestination.GenreDetail(it)) },
+                                    onGenreClick = { genre ->
+                                        pendingRestoreGenreName = genre.name
+                                        onOpenDetail(DetailDestination.GenreDetail(genre))
+                                    },
                                 )
 
                                 NavTab.PLAYLISTS -> PlaylistsGrid(
                                     playlists = uiState.library.playlists,
+                                    gridState = playlistsGridState,
+                                    restoreFocusId = pendingRestorePlaylistId,
+                                    onFocusRestored = { pendingRestorePlaylistId = null },
                                     artworkUrlFor = artworkUrlFor,
-                                    onPlaylistClick = { onOpenDetail(DetailDestination.PlaylistDetail(it)) },
+                                    onPlaylistClick = { playlist ->
+                                        pendingRestorePlaylistId = playlist.id
+                                        onOpenDetail(DetailDestination.PlaylistDetail(playlist))
+                                    },
                                 )
 
                                 NavTab.TRACKS -> TracksListView(
                                     tracks = uiState.library.allTracksSorted,
                                     sortOrder = uiState.trackSort,
+                                    listState = tracksListState,
                                     currentTrackId = playbackState.currentTrack?.id,
                                     artworkUrlFor = artworkUrlFor,
                                     onSortChange = onSelectTrackSort,
@@ -756,9 +817,38 @@ private fun RadioHubView(
 }
 
 @Composable
+private fun RestoreGridItemFocusEffect(
+    restoreFocusId: String?,
+    gridState: LazyGridState,
+    focusRequester: FocusRequester,
+    indexOfId: (String) -> Int,
+    onFocusRestored: () -> Unit,
+) {
+    LaunchedEffect(restoreFocusId) {
+        if (restoreFocusId != null) {
+            val idx = indexOfId(restoreFocusId)
+            if (idx >= 0) {
+                // Let the first layout pass apply the preserved LazyGridState before checking visibility
+                withFrameNanos { }
+                val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+                if (!isVisible) {
+                    gridState.scrollToItem(idx)
+                    withFrameNanos { }
+                }
+                runCatching { focusRequester.requestFocus() }
+            }
+            onFocusRestored()
+        }
+    }
+}
+
+@Composable
 private fun AlbumsGridView(
     albums: List<Album>,
     sortOrder: AlbumSortOrder,
+    gridState: LazyGridState,
+    restoreFocusId: String?,
+    onFocusRestored: () -> Unit,
     artworkUrlFor: (String?, Int) -> String?,
     onSortChange: (AlbumSortOrder) -> Unit,
     onAlbumClick: (Album) -> Unit,
@@ -800,8 +890,16 @@ private fun AlbumsGridView(
         }
     }
 
-    val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val restoreFocusRequester = remember { FocusRequester() }
+
+    RestoreGridItemFocusEffect(
+        restoreFocusId = restoreFocusId,
+        gridState = gridState,
+        focusRequester = restoreFocusRequester,
+        indexOfId = { id -> sortedAlbums.indexOfFirst { it.id == id } },
+        onFocusRestored = onFocusRestored,
+    )
 
     val alphaIndexMap = remember(sortedAlbums, sortOrder) {
         if (!sortOrder.supportsAlphaJump) emptyMap()
@@ -857,6 +955,9 @@ private fun AlbumsGridView(
                     subtitle = buildAlbumSubtitle(album),
                     artworkUrl = artworkUrlFor(album.artworkId, 300),
                     onClick = { onAlbumClick(album) },
+                    modifier = if (album.id == restoreFocusId) {
+                        Modifier.focusRequester(restoreFocusRequester)
+                    } else Modifier,
                 )
             }
         }
@@ -869,6 +970,9 @@ private fun ArtistsGridView(
     allArtists: List<Artist>,
     showAllTrackArtists: Boolean,
     sortOrder: ArtistSortOrder,
+    gridState: LazyGridState,
+    restoreFocusId: String?,
+    onFocusRestored: () -> Unit,
     artworkUrlFor: (String?, Int) -> String?,
     onToggleAllArtists: (Boolean) -> Unit,
     onSortChange: (ArtistSortOrder) -> Unit,
@@ -896,8 +1000,16 @@ private fun ArtistsGridView(
         }
     }
 
-    val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val restoreFocusRequester = remember { FocusRequester() }
+
+    RestoreGridItemFocusEffect(
+        restoreFocusId = restoreFocusId,
+        gridState = gridState,
+        focusRequester = restoreFocusRequester,
+        indexOfId = { id -> sortedArtists.indexOfFirst { it.id == id } },
+        onFocusRestored = onFocusRestored,
+    )
 
     val alphaIndexMap = remember(sortedArtists, sortOrder) {
         if (!sortOrder.supportsAlphaJump) emptyMap()
@@ -982,6 +1094,9 @@ private fun ArtistsGridView(
                     subtitle = sub,
                     artworkUrl = artworkUrlFor(artist.artworkId, 300),
                     onClick = { onArtistClick(artist) },
+                    modifier = if (artist.id == restoreFocusId) {
+                        Modifier.focusRequester(restoreFocusRequester)
+                    } else Modifier,
                 )
             }
         }
@@ -991,9 +1106,21 @@ private fun ArtistsGridView(
 @Composable
 private fun GenresGridView(
     genres: List<GenreGroup>,
+    gridState: LazyGridState,
+    restoreFocusId: String?,
+    onFocusRestored: () -> Unit,
     artworkUrlFor: (String?, Int) -> String?,
     onGenreClick: (GenreGroup) -> Unit,
 ) {
+    val restoreFocusRequester = remember { FocusRequester() }
+    RestoreGridItemFocusEffect(
+        restoreFocusId = restoreFocusId,
+        gridState = gridState,
+        focusRequester = restoreFocusRequester,
+        indexOfId = { name -> genres.indexOfFirst { it.name == name } },
+        onFocusRestored = onFocusRestored,
+    )
+
     Column(Modifier.fillMaxSize()) {
         SectionHeader("Genres (${genres.size})")
         if (genres.isEmpty()) {
@@ -1002,6 +1129,7 @@ private fun GenresGridView(
             }
         } else {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(4),
                 contentPadding = PaddingValues(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1013,6 +1141,9 @@ private fun GenresGridView(
                         subtitle = "${genre.albumIds.size} albums • ${genre.trackIds.size} tracks",
                         artworkUrl = artworkUrlFor(genre.artworkId, 300),
                         onClick = { onGenreClick(genre) },
+                        modifier = if (genre.name == restoreFocusId) {
+                            Modifier.focusRequester(restoreFocusRequester)
+                        } else Modifier,
                     )
                 }
             }
@@ -1023,9 +1154,21 @@ private fun GenresGridView(
 @Composable
 private fun PlaylistsGrid(
     playlists: List<Playlist>,
+    gridState: LazyGridState,
+    restoreFocusId: String?,
+    onFocusRestored: () -> Unit,
     artworkUrlFor: (String?, Int) -> String?,
     onPlaylistClick: (Playlist) -> Unit,
 ) {
+    val restoreFocusRequester = remember { FocusRequester() }
+    RestoreGridItemFocusEffect(
+        restoreFocusId = restoreFocusId,
+        gridState = gridState,
+        focusRequester = restoreFocusRequester,
+        indexOfId = { id -> playlists.indexOfFirst { it.id == id } },
+        onFocusRestored = onFocusRestored,
+    )
+
     Column(Modifier.fillMaxSize()) {
         SectionHeader("Playlists (${playlists.size})")
         if (playlists.isEmpty()) {
@@ -1034,6 +1177,7 @@ private fun PlaylistsGrid(
             }
         } else {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(4),
                 contentPadding = PaddingValues(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1045,6 +1189,9 @@ private fun PlaylistsGrid(
                         subtitle = "${playlist.trackIds.size} tracks",
                         artworkUrl = artworkUrlFor(playlist.artworkId, 300),
                         onClick = { onPlaylistClick(playlist) },
+                        modifier = if (playlist.id == restoreFocusId) {
+                            Modifier.focusRequester(restoreFocusRequester)
+                        } else Modifier,
                     )
                 }
             }
@@ -1056,6 +1203,7 @@ private fun PlaylistsGrid(
 private fun TracksListView(
     tracks: List<Track>,
     sortOrder: TrackSortOrder,
+    listState: LazyListState,
     currentTrackId: String?,
     artworkUrlFor: (String?, Int) -> String?,
     onSortChange: (TrackSortOrder) -> Unit,
@@ -1082,7 +1230,6 @@ private fun TracksListView(
         }
     }
 
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
     val alphaIndexMap = remember(sortedTracks, sortOrder) {
@@ -1848,13 +1995,17 @@ private fun SearchView(
 private fun SettingsView(
     library: LibraryData?,
     bitrate: BitrateOption,
+    autoVisualizerDelay: AutoVisualizerDelay,
     isLoading: Boolean,
     onSelectBitrate: (BitrateOption) -> Unit,
+    onSelectAutoVisualizerDelay: (AutoVisualizerDelay) -> Unit,
     onRefreshLibrary: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         SectionHeader("Settings")
@@ -1876,6 +2027,25 @@ private fun SettingsView(
                         icon = null,
                         primary = opt == bitrate,
                         onClick = { onSelectBitrate(opt) },
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubSectionHeader("Auto-Fade into MilkDrop")
+            Text(
+                text = "Automatically fade from Full-Screen Now Playing into MilkDrop when idle while playing.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(AutoVisualizerDelay.entries) { opt ->
+                    TvActionButton(
+                        label = opt.label,
+                        icon = null,
+                        primary = opt == autoVisualizerDelay,
+                        onClick = { onSelectAutoVisualizerDelay(opt) },
                     )
                 }
             }
@@ -1908,6 +2078,12 @@ private fun SettingsView(
                 color = TextSecondary,
                 fontSize = 13.sp,
             )
+            Text(
+                text = "MilkDrop visualizer powered by projectM (LGPL-2.1) & ProjectM-Android by John Neerdael, featuring the Cream of the Crop preset pack. Original MilkDrop created by Ryan Geiss.",
+                color = TextSecondary.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

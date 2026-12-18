@@ -27,8 +27,8 @@ android {
         applicationId = "com.ibroadcast.firetv"
         minSdk = 28 // Fire OS 7 (Fire TV Stick 4K Max 1st Gen) & Fire OS 8 (2nd Gen) + Google TV
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.6.2"
 
         buildConfigField("String", "DEFAULT_CLIENT_ID", "\"$defaultClientId\"")
     }
@@ -71,6 +71,13 @@ android {
         compose = true
         buildConfig = true
     }
+
+    packaging {
+        jniLibs {
+            // Required by projectM-TV-core's native crash dumper extraction
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -100,4 +107,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
+
+    // projectM 4.2 (real MilkDrop 2 visualizer engine + Cream of the Crop presets, LGPL-2.1)
+    implementation(files("libs/projectM-TV-core.aar"))
 }

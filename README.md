@@ -15,6 +15,7 @@ A lightweight, native 10-foot music library player for **Amazon Fire TV** and **
   - **Albums** with sorting (`Title A–Z / Z–A`, `Album Artist`, `Year`, `Recently Added`, `Most Played`, `Rating`) + fast `# A–Z` quick-jump bar
   - **Album Artists** (grouping compilations under *Various Artists*) + toggle for **All Track Artists** with sorting and `# A–Z` jump bar
   - **Genres**, **Playlists**, **Tracks**, and instant local **Search**
+  - Restores exact scroll and D-pad focus position when pressing Back from Album, Artist, Genre, Playlist, or Full-Screen Now Playing views
   - Automatic library freshness sync via `status.lastmodified`
 - **Server-Powered Radio:**
   - Official iBroadcast server-side **Moods** (`Happy`, `Party`, `Dance`, `Relaxed`, `Workout`, `Chill`)
@@ -26,6 +27,11 @@ A lightweight, native 10-foot music library player for **Amazon Fire TV** and **
   - **Up Next Queue** management (`Play Next`, `Add to Queue`, jump to track, clear queue), **Shuffle**, and **Repeat** (`Off` / `All` / `One`)
   - All 6 iBroadcast streaming bitrates (`96`, `128`, `192`, `256`, `320 kbps`, and `Original`) synced with account preferences
   - Play (>10s) and Skip history reporting back to iBroadcast
+- **MilkDrop Visualizer (powered by projectM):**
+  - Fullscreen hardware-scaled OpenGL ES MilkDrop 2 visualizer with over 9,600 *Cream of the Crop* presets (reads Media3 PCM audio directly — no microphone permission required)
+  - **Auto (Genre)** preset matching (`Chill`, `Normal`, `Intense`) based on the current track's genre, with manual override (`Auto (Genre)`, `All Presets`, `Chill`, `Normal`, `Intense`)
+  - Auto-hiding TV remote HUD (`Prev` / `Next` / `Random` preset, `Auto` / `Locked`, category picker, track controls), plus quick `D-pad ◀ / ▶` preset skipping when the HUD is hidden
+  - Optional **Auto-Fade into MilkDrop** idle timer in Settings (`Off`, `15s`, `30s`, `60s`)
 
 ---
 
@@ -50,7 +56,8 @@ The public release APK does **not** include a bundled OAuth Client ID. To sign i
 
 ### Steps
 1. Copy `local.properties.example` to `local.properties` and set `sdk.dir` to your Android SDK path.
-2. Build a public release APK (with no Client ID baked in):
+2. Download `projectM-TV-core.aar` (`v2.3.57`) from [ProjectM-Android Releases](https://github.com/johnneerdael/ProjectM-Android/releases/download/v2.3.57/projectM-TV-core.aar) and place it at `app/libs/projectM-TV-core.aar` (`.aar` binaries are excluded from Git).
+3. Build a public release APK (with no Client ID baked in):
    ```bash
    ./gradlew assembleRelease -PPUBLIC_BUILD=true
    ```
@@ -58,7 +65,7 @@ The public release APK does **not** include a bundled OAuth Client ID. To sign i
    ```bash
    ./gradlew assembleDebug -PPUBLIC_BUILD=true
    ```
-3. The output APK will be at `app/build/outputs/apk/release/app-release.apk` (or `debug/app-debug.apk`).
+4. The output APK will be at `app/build/outputs/apk/release/app-release.apk` (or `debug/app-debug.apk`).
 
 ---
 
@@ -73,6 +80,14 @@ The public release APK does **not** include a bundled OAuth Client ID. To sign i
 
 ---
 
+## Credits & Third-Party Licenses
+
+- **MilkDrop:** Originally created by **Ryan Geiss** (Nullsoft).
+- **projectM & ProjectM-Android:** Real-time MilkDrop-compatible visualizer engine provided by [projectM](https://github.com/projectM-visualizer/projectm) and [ProjectM-Android](https://github.com/johnneerdael/ProjectM-Android) by John Neerdael (`projectM-TV-core.aar`, licensed under **LGPL-2.1**), bundled with the *Cream of the Crop* preset pack by the MilkDrop and projectM community preset authors.
+- **iBroadcast:** Built using the official [iBroadcast Developer API](https://help.ibroadcast.com/developer/introduction).
+
+See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for full details.
+
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+MIT License — see [LICENSE](LICENSE). (The bundled `projectM-TV-core` library is licensed under LGPL-2.1.)

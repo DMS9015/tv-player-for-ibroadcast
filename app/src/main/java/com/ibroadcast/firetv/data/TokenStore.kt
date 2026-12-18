@@ -57,6 +57,15 @@ class TokenStore(context: Context) {
             prefs.edit().putString(KEY_LIBRARY_LAST_MODIFIED, value).apply()
         }
 
+    var autoVisualizerDelay: AutoVisualizerDelay
+        get() {
+            val saved = prefs.getString(KEY_AUTO_VIZ_DELAY, AutoVisualizerDelay.OFF.name)
+            return AutoVisualizerDelay.entries.firstOrNull { it.name == saved } ?: AutoVisualizerDelay.OFF
+        }
+        set(value) {
+            prefs.edit().putString(KEY_AUTO_VIZ_DELAY, value.name).apply()
+        }
+
     fun saveTokens(tokenSet: TokenSet) {
         prefs.edit()
             .putString(KEY_ACCESS_TOKEN, tokenSet.accessToken)
@@ -132,5 +141,6 @@ class TokenStore(context: Context) {
         private const val KEY_ARTIST_SORT = "artist_sort"
         private const val KEY_TRACK_SORT = "track_sort"
         private const val KEY_LIBRARY_LAST_MODIFIED = "library_last_modified"
+        private const val KEY_AUTO_VIZ_DELAY = "auto_visualizer_delay"
     }
 }

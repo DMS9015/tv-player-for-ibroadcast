@@ -7,6 +7,7 @@ import com.ibroadcast.firetv.data.Album
 import com.ibroadcast.firetv.data.AlbumSortOrder
 import com.ibroadcast.firetv.data.Artist
 import com.ibroadcast.firetv.data.ArtistSortOrder
+import com.ibroadcast.firetv.data.AutoVisualizerDelay
 import com.ibroadcast.firetv.data.BitrateOption
 import com.ibroadcast.firetv.data.DeviceCodeResponse
 import com.ibroadcast.firetv.data.GenreGroup
@@ -68,6 +69,7 @@ data class MainUiState(
     val libraryError: String? = null,
     val searchQuery: String = "",
     val bitrate: BitrateOption = BitrateOption.KBPS_320,
+    val autoVisualizerDelay: AutoVisualizerDelay = AutoVisualizerDelay.OFF,
     val albumSort: AlbumSortOrder = AlbumSortOrder.TITLE_ASC,
     val artistSort: ArtistSortOrder = ArtistSortOrder.NAME_ASC,
     val trackSort: TrackSortOrder = TrackSortOrder.TITLE_ASC,
@@ -94,6 +96,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AuthState.SignedOut(clientId = tokenStore.clientId)
             },
             bitrate = tokenStore.bitrate,
+            autoVisualizerDelay = tokenStore.autoVisualizerDelay,
             albumSort = tokenStore.albumSortOrder,
             artistSort = tokenStore.artistSortOrder,
             trackSort = tokenStore.trackSortOrder,
@@ -366,6 +369,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setShowAllTrackArtists(showAll: Boolean) {
         _uiState.update { it.copy(showAllTrackArtists = showAll) }
+    }
+
+    fun setAutoVisualizerDelay(delay: AutoVisualizerDelay) {
+        tokenStore.autoVisualizerDelay = delay
+        _uiState.update { it.copy(autoVisualizerDelay = delay) }
+        val msg = if (delay == AutoVisualizerDelay.OFF) {
+            "Auto-fade into MilkDrop turned off"
+        } else {
+            "Auto-fade into MilkDrop after ${delay.label}"
+        }
+        showToast(msg)
     }
 
     fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {

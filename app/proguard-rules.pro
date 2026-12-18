@@ -5,6 +5,9 @@
 -keep class com.ibroadcast.firetv.MainActivity { *; }
 -keep class com.ibroadcast.firetv.playback.PlaybackService { *; }
 
+# Keep projectM JNI bridge classes
+-keep class nl.neerdael.projectm.** { *; }
+
 # Suppress harmless optional platform warnings from OkHttp / Conscrypt / Kotlin
 -dontwarn okhttp3.**
 -dontwarn okio.**
